@@ -12,7 +12,7 @@ optdepends=('texlive-binextra: kpsewhich, to find fonts for DVI files'
             'cups: printing without the portal (lp)')
 makedepends=('cargo')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('dd69bf004770199392f3867c16472b32cb3e59aa4ef22558e52704820637fb25')
+sha256sums=('b6686e446ef0431dcc61777bff5c340bc4a73a3af3352b8ef75d2364070f695f')
 options=('!lto')
 
 prepare() {
