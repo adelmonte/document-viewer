@@ -1,5 +1,6 @@
 pub mod app;
 pub mod config;
+pub mod desktop;
 pub mod doc;
 pub mod find;
 pub mod gestures;

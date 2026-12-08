@@ -1439,7 +1439,7 @@ impl App {
                 Frame::new()
                     .fill(c.surface)
                     .stroke(egui::Stroke::new(1.0, c.border))
-                    .corner_radius(8)
+                    .corner_radius(self.theme.file.metrics.corner_radius)
                     .inner_margin(Margin::symmetric(14, 8))
                     .show(ui, |ui| {
                         ui.label(msg.as_str());
@@ -1647,7 +1647,7 @@ impl eframe::App for App {
         if let Some(e) = &self.theme.error {
             let e = e.clone();
             egui::Area::new(egui::Id::unique("theme-error")).anchor(Align2::RIGHT_BOTTOM, vec2(-12.0, -12.0)).show(&ctx, |ui| {
-                Frame::new().fill(c.surface).stroke(egui::Stroke::new(1.0, c.error)).corner_radius(6).inner_margin(8).show(ui, |ui| {
+                Frame::new().fill(c.surface).stroke(egui::Stroke::new(1.0, c.error)).corner_radius(self.theme.file.metrics.corner_radius).inner_margin(8).show(ui, |ui| {
                     ui.label(RichText::new(e).color(c.error));
                 });
             });

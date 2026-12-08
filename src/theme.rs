@@ -1,5 +1,5 @@
 //! Colors, sizes and fonts, loaded from `~/.config/document-viewer/theme.toml` and reloaded
-//! whenever the file changes.
+//! whenever the file changes. Whatever the file leaves out follows the desktop's GTK theme.
 
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Margin, Shadow, Stroke, Theme as EguiTheme};
 use serde::{Deserialize, Serialize};
@@ -47,8 +47,9 @@ pub struct Palette {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Metrics {
+    /// Interface font size in pixels, or 0 for the desktop's.
     pub font_size: f32,
-    /// Path to a TTF/OTF file to use for the interface, or empty for the built-in font.
+    /// Path to a TTF/OTF file to use for the interface, or empty for the desktop's font.
     pub font: String,
     /// Fonts used for characters the main font lacks (CJK, symbols). Missing files are skipped.
     pub fallback_fonts: Vec<String>,
@@ -73,7 +74,7 @@ pub struct ThemeFile {
 impl Default for Metrics {
     fn default() -> Self {
         Metrics {
-            font_size: 14.0,
+            font_size: 0.0,
             font: String::new(),
             fallback_fonts: [
                 "/usr/share/fonts/noto/NotoSans-Regular.ttf",
@@ -87,9 +88,9 @@ impl Default for Metrics {
             ]
             .map(String::from)
             .to_vec(),
-            corner_radius: 6,
+            corner_radius: 3,
             spacing: 6.0,
-            header_height: 46.0,
+            header_height: 38.0,
             page_gap: 14.0,
             page_shadow: 8.0,
             scrollbar_width: 8.0,
@@ -99,6 +100,29 @@ impl Default for Metrics {
 }
 
 impl Palette {
+    /// Fills the entries this palette leaves unset from `other`.
+    fn or(self, other: Palette) -> Palette {
+        Palette {
+            background: self.background.or(other.background),
+            surface: self.surface.or(other.surface),
+            canvas: self.canvas.or(other.canvas),
+            text: self.text.or(other.text),
+            text_dim: self.text_dim.or(other.text_dim),
+            accent: self.accent.or(other.accent),
+            accent_text: self.accent_text.or(other.accent_text),
+            border: self.border.or(other.border),
+            control: self.control.or(other.control),
+            control_hover: self.control_hover.or(other.control_hover),
+            selection: self.selection.or(other.selection),
+            search_match: self.search_match.or(other.search_match),
+            search_current: self.search_current.or(other.search_current),
+            link_hover: self.link_hover.or(other.link_hover),
+            page_border: self.page_border.or(other.page_border),
+            page_shadow: self.page_shadow.or(other.page_shadow),
+            error: self.error.or(other.error),
+        }
+    }
+
     pub fn light() -> Self {
         Palette {
             background: Some("#fafafa".into()),
@@ -146,7 +170,19 @@ impl Palette {
 
 impl Default for ThemeFile {
     fn default() -> Self {
-        ThemeFile { mode: Mode::System, light: Palette::light(), dark: Palette::dark(), metrics: Metrics::default() }
+        ThemeFile { mode: Mode::System, light: Palette::default(), dark: Palette::default(), metrics: Metrics::default() }
+    }
+}
+
+impl ThemeFile {
+    /// The file as versions up to 0.1.2 wrote it, with every color spelled out.
+    fn legacy(mode: Mode) -> Self {
+        ThemeFile {
+            mode,
+            light: Palette::light(),
+            dark: Palette::dark(),
+            metrics: Metrics { font_size: 14.0, corner_radius: 6, header_height: 46.0, ..Metrics::default() },
+        }
     }
 }
 
@@ -221,7 +257,8 @@ pub struct Theme {
     mtime: Option<SystemTime>,
     last_check: f64,
     applied_dark: Option<bool>,
-    applied_font: Option<(String, Vec<String>)>,
+    applied_font: Option<(String, Vec<String>, Option<crate::desktop::Font>)>,
+    desktop: crate::desktop::Desktop,
 }
 
 const HEADER: &str = "\
@@ -229,7 +266,12 @@ const HEADER: &str = "\
 # Changes are applied as soon as the file is saved.
 #
 # mode: \"system\" follows the desktop's light/dark preference, or force \"light\" / \"dark\".
-# Colors are #rgb, #rrggbb or #rrggbbaa. Delete a line to get the default back.
+# Colors are #rgb, #rrggbb or #rrggbbaa. Any that are not set follow the desktop: the GTK
+# theme's colors, with ~/.config/gui-toolkit/theme.toml on top. Set them under [light] or [dark]:
+#   background surface canvas text text_dim accent accent_text border control control_hover
+#   selection search_match search_current link_hover page_border page_shadow error
+#
+# font = \"\" uses the desktop's interface font and font_size = 0 its size.
 
 ";
 
@@ -240,9 +282,14 @@ pub fn path() -> PathBuf {
 impl Theme {
     pub fn load() -> Theme {
         let path = path();
-        if !path.exists() {
+        let untouched = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| toml::from_str::<ThemeFile>(&s).ok())
+            .filter(|f| *f == ThemeFile::legacy(f.mode));
+        if !path.exists() || untouched.is_some() {
             let _ = std::fs::create_dir_all(path.parent().unwrap());
-            let body = toml::to_string_pretty(&ThemeFile::default()).unwrap_or_default();
+            let file = ThemeFile { mode: untouched.map(|f| f.mode).unwrap_or_default(), ..ThemeFile::default() };
+            let body = toml::to_string_pretty(&file).unwrap_or_default();
             let _ = std::fs::write(&path, format!("{HEADER}{body}"));
         }
         let mut t = Theme {
@@ -254,6 +301,7 @@ impl Theme {
             last_check: -1.0,
             applied_dark: None,
             applied_font: None,
+            desktop: Default::default(),
         };
         t.read();
         t
@@ -261,6 +309,7 @@ impl Theme {
 
     fn read(&mut self) {
         self.mtime = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
+        self.desktop = crate::desktop::Desktop::read();
         match std::fs::read_to_string(&self.path) {
             Ok(s) => match toml::from_str::<ThemeFile>(&s) {
                 Ok(f) => {
@@ -320,10 +369,11 @@ impl Theme {
         if self.applied_dark != Some(dark) {
             self.applied_dark = Some(dark);
             let (p, fb) = if dark { (&self.file.dark, Palette::dark()) } else { (&self.file.light, Palette::light()) };
+            let fb = self.desktop.palette(dark).or(fb);
             self.colors = Colors::resolve(p, &fb, dark);
             self.apply(ctx);
         }
-        let fonts = (self.file.metrics.font.clone(), self.file.metrics.fallback_fonts.clone());
+        let fonts = (self.file.metrics.font.clone(), self.file.metrics.fallback_fonts.clone(), self.desktop.font.clone());
         if self.applied_font.as_ref() != Some(&fonts) {
             self.applied_font = Some(fonts);
             self.apply_font(ctx);
@@ -333,12 +383,16 @@ impl Theme {
     fn apply_font(&self, ctx: &egui::Context) {
         let mut fonts = FontDefinitions::default();
         let path = self.file.metrics.font.trim();
-        if !path.is_empty() {
-            let path = crate::config::expand_tilde(path);
-            if let Ok(bytes) = std::fs::read(&path) {
-                fonts.font_data.insert("user".into(), Arc::new(FontData::from_owned(bytes)));
-                fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "user".into());
-            }
+        let font = if !path.is_empty() {
+            std::fs::read(crate::config::expand_tilde(path)).ok().map(|bytes| (bytes, 0))
+        } else {
+            self.desktop.font.as_ref().and_then(|f| Some((std::fs::read(&f.path).ok()?, f.index)))
+        };
+        if let Some((bytes, index)) = font {
+            let mut data = FontData::from_owned(bytes);
+            data.index = index;
+            fonts.font_data.insert("user".into(), Arc::new(data));
+            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "user".into());
         }
         for (i, p) in self.file.metrics.fallback_fonts.iter().enumerate() {
             let p = crate::config::expand_tilde(p.trim());
@@ -363,10 +417,10 @@ impl Theme {
         v.panel_fill = c.surface;
         v.window_fill = c.background;
         v.window_stroke = Stroke::new(1.0, c.border);
-        v.window_corner_radius = CornerRadius::same(m.corner_radius.saturating_add(4));
+        v.window_corner_radius = CornerRadius::same(m.corner_radius.saturating_add(2));
         v.menu_corner_radius = CornerRadius::same(m.corner_radius.saturating_add(2));
-        v.window_shadow = Shadow { offset: [0, 4], blur: 18, spread: 0, color: c.page_shadow };
-        v.popup_shadow = Shadow { offset: [0, 3], blur: 12, spread: 0, color: c.page_shadow };
+        v.window_shadow = Shadow { offset: [0, 2], blur: 8, spread: 0, color: c.page_shadow };
+        v.popup_shadow = Shadow { offset: [0, 1], blur: 4, spread: 0, color: c.page_shadow };
         v.extreme_bg_color = c.background;
         v.text_edit_bg_color = Some(c.background);
         v.faint_bg_color = c.control;
@@ -400,7 +454,8 @@ impl Theme {
         w.active.bg_stroke = Stroke::new(1.0, c.accent);
         w.open.weak_bg_fill = c.control_hover;
 
-        let size = m.font_size.clamp(8.0, 32.0);
+        let size = if m.font_size > 0.0 { m.font_size } else { self.desktop.font.as_ref().map_or(14.0, |f| f.size) };
+        let size = size.clamp(8.0, 32.0);
         let spacing = m.spacing.clamp(0.0, 24.0);
         let theme = if c.dark { EguiTheme::Dark } else { EguiTheme::Light };
         ctx.set_visuals_of(theme, v);
@@ -448,5 +503,6 @@ mod tests {
         assert_eq!(partial.mode, Mode::Dark);
         assert_eq!(partial.dark.accent.as_deref(), Some("#ff0000"));
         assert_eq!(partial.dark.background, None);
+        assert_eq!(Palette::default().or(Palette::dark()), Palette::dark());
     }
 }

@@ -38,8 +38,10 @@ comic books.
 Everything lives in `~/.config/document-viewer/`:
 
 - `theme.toml` — colors for the light and dark palettes, font, font size, corner radius,
-  spacing, page gap and more. It is written with the defaults on first start and re-read as
-  soon as you save it. *Main menu → Appearance → Edit Theme File…* opens it.
+  spacing, page gap and more. It is written on first start and re-read as soon as you save
+  it. *Main menu → Appearance → Edit Theme File…* opens it. Colors, font and font size that
+  the file does not set follow the desktop: the GTK 3 theme's colors and the interface font
+  from GSettings or `~/.config/gtk-3.0/settings.ini`, then `~/.config/gui-toolkit/theme.toml`.
 - `config.toml` — default layout (continuous, dual pages, zoom), inverted colors, auto reload,
   render threads and window size.
 
