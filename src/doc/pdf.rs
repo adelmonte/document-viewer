@@ -114,8 +114,27 @@ fn letters(n: usize, upper: bool) -> String {
     if upper { s.to_uppercase() } else { s }
 }
 
+/// Some generators write `stream` followed by spaces before the line break, which hayro does
+/// not accept as the start of a stream. Moves those spaces in front of the keyword, keeping
+/// every offset in the file as it was.
+fn fix_stream_keywords(data: &mut [u8]) {
+    const KEYWORD: &[u8] = b"stream";
+    let mut i = 0;
+    while let Some(at) = data[i..].windows(KEYWORD.len()).position(|w| w == KEYWORD).map(|p| p + i) {
+        let end = at + KEYWORD.len();
+        i = end;
+        let blanks = data[end..].iter().take_while(|b| matches!(b, b' ' | b'\t')).count();
+        let after_dict = data[..at].iter().rev().find(|b| !b.is_ascii_whitespace()) == Some(&b'>');
+        if blanks > 0 && after_dict && matches!(data.get(end + blanks), Some(b'\n' | b'\r')) {
+            data[at..at + blanks].fill(b' ');
+            data[at + blanks..end + blanks].copy_from_slice(KEYWORD);
+        }
+    }
+}
+
 impl PdfDocument {
-    pub fn open(data: Vec<u8>, password: Option<&str>) -> Result<Self, OpenError> {
+    pub fn open(mut data: Vec<u8>, password: Option<&str>) -> Result<Self, OpenError> {
+        fix_stream_keywords(&mut data);
         let pdf = match Pdf::new_with_password(data, password.unwrap_or("")) {
             Ok(p) => p,
             Err(LoadPdfError::Decryption(hayro::hayro_syntax::DecryptionError::PasswordProtected)) => {

@@ -53,6 +53,37 @@ fn pdf_backend() {
 }
 
 #[test]
+fn pdf_stream_keyword_with_trailing_space() {
+    let content = "BT /F1 24 Tf 72 700 Td (Hello) Tj ET";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+            .to_string(),
+        format!("<< /Length {} >> stream \n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut pdf = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.push_str(&format!("{} 0 obj\n{o}\nendobj\n", i + 1));
+    }
+    let xref = pdf.len();
+    pdf.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1));
+    for o in offsets {
+        pdf.push_str(&format!("{o:010} 00000 n \n"));
+    }
+    pdf.push_str(&format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1));
+    let path = std::env::temp_dir().join(format!("document-viewer-stream-{}.pdf", std::process::id()));
+    std::fs::write(&path, pdf).unwrap();
+    let d = doc::open(&path, None);
+    std::fs::remove_file(&path).ok();
+    let d = d.unwrap();
+    assert!(non_white(&d.renderer().render(0, 1.0, None).unwrap()) > 100);
+}
+
+#[test]
 fn gzipped_pdf() {
     let d = doc::open(&fixture("sample.pdf.gz"), None).unwrap();
     assert_eq!(d.page_count(), 3);
