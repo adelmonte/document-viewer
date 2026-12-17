@@ -50,4 +50,4 @@ codegen-units = 4
 strip = true
 
 [dev-dependencies]
-egui_kittest = { version = "0.37", features = ["eframe"] }
+egui_kittest = { version = "0.37", features = ["eframe", "wgpu"] }

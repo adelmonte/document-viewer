@@ -5,6 +5,8 @@ in Rust. There is no GTK, Qt, glib, cairo or poppler dependency: PDFs are render
 [hayro](https://github.com/LaurenzV/hayro), DjVu with djvu-rs and the interface is
 [egui](https://github.com/emilk/egui).
 
+![document-viewer with the page sidebar open and a PDF in dual-page view](demo.png)
+
 ## Install
 
 Arch Linux:
