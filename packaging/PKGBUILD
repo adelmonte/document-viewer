@@ -6,7 +6,7 @@ pkgdesc='Document viewer for PDF, DjVu, DVI, TIFF, images and comic books, writt
 arch=('x86_64')
 url='https://github.com/adelmonte/document-viewer'
 license=('GPL-3.0-or-later')
-depends=('glibc' 'gcc-libs' 'libglvnd' 'libxkbcommon' 'wayland')
+depends=('glibc' 'libgcc' 'libglvnd' 'libxkbcommon' 'wayland')
 optdepends=('texlive-binextra: kpsewhich, to find fonts for DVI files'
             'xdg-desktop-portal: file dialogs and printing'
             'cups: printing without the portal (lp)')
